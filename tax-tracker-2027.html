@@ -226,6 +226,12 @@
 
   .paws { text-align: center; font-size: 12px; color: #e0c8a8; margin-top: 12px; letter-spacing: 4px; }
 
+  .sync { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; font-size: 11px; font-weight: 700; color: #a08060; }
+  .sync i { width: 7px; height: 7px; border-radius: 50%; background: #c0a880; flex: none; }
+  .sync.ok i { background: #2a8a50; }
+  .sync.busy i, .sync.load i { background: #e09030; }
+  .sync.err i { background: #c04838; }
+
   /* ---- calendar area ---- */
   .cal-area { flex: 1; padding: 24px; overflow-y: auto; }
 
@@ -353,6 +359,7 @@
       <h1>Jacky Mao</h1>
       <div class="sub">Tax Residency Plan · 2027</div>
       <div class="by">Prepared by Theeban Siva</div>
+      <div class="sync" id="sync"><i></i></div>
     </div>
 
     <div class="card">
@@ -435,7 +442,7 @@
       </div>
       <div class="rule"><b>Canada:</b> under 183 days.</div>
       <div class="rule"><b>UK:</b> counts midnights in the UK tax year (Apr 6 to Apr 5), so all of London falls in 2026/27. Arriving fresh, 46 to 90 midnights needs all 4 UK ties to be resident, 91 to 120 needs 3, 121 to 182 needs 2.</div>
-      <div class="rule"><b>Travel days</b> count for both places, same as the 2026 tracker. That is why Toronto reads 57 / 71 here against 56 / 70 nights in the plan.</div>
+      <div class="rule"><b>Travel days</b> count for both places, same as the 2026 tracker.</div>
     </div>
 
     <button class="rst" id="rstBtn">Reset to Plan</button>
@@ -444,35 +451,14 @@
 
   <div class="cal-area">
     <div class="plan">
-      <div class="pl-box">
-        <div class="pl-ttl">🐾 Same either way</div>
-        <div class="leg"><span class="lg-dot" style="background:#56657e"></span><b>London</b><span class="lg-dt">Sat Dec 12 to Sat Mar 6</span><span class="lg-n">84 midnights</span></div>
-        <div class="leg"><span class="lg-dot" style="background:#a87818"></span><b>Asia</b><span class="lg-dt">Sat Mar 6 to Sat Apr 3<span class="lg-sub">💍 Hop to Singapore for Pepe's wedding, Sat Mar 27</span></span><span class="lg-n">28 days</span></div>
-        <div class="leg"><span class="lg-dot" style="background:#2868a8"></span><b>New York</b><span class="lg-dt">Sat Apr 3 to Sat May 29</span><span class="lg-n">57 days</span></div>
-      </div>
-
       <div class="pl-split">
         <div class="pl-box sc-col on" data-s="monaco">
           <div class="pl-ttl">🇲🇨 If Monaco</div>
-          <div class="leg"><span class="lg-dot" style="background:#c04838"></span><b>Toronto</b><span class="lg-dt">Sat May 29 to Sat Jul 24<span class="lg-sub">💍 Wedding Jun 19</span></span><span class="lg-n">56 days</span></div>
-          <div class="leg"><span class="lg-dot" style="background:#2868a8"></span><b>New York</b><span class="lg-dt">Sat Jul 24 to Sat Sep 11<span class="lg-sub">US total 107</span></span><span class="lg-n">50 days</span></div>
-          <div class="leg"><span class="lg-dot" style="background:#1a8a8a"></span><b>Monaco</b><span class="lg-dt">From Sat Sep 11<span class="lg-sub">Ahead of New York by 5</span></span><span class="lg-n">112 days</span></div>
+          <div id="it-monaco"></div>
         </div>
         <div class="pl-box sc-col" data-s="dubai">
           <div class="pl-ttl">🇦🇪 If Dubai</div>
-          <div class="leg"><span class="lg-dot" style="background:#c04838"></span><b>Toronto</b><span class="lg-dt">Sat May 29 to Sat Aug 7<span class="lg-sub">💍 Wedding Jun 19</span></span><span class="lg-n">70 days</span></div>
-          <div class="leg"><span class="lg-dot" style="background:#2868a8"></span><b>New York</b><span class="lg-dt">Sat Aug 7 to Sat Sep 25<span class="lg-sub">US total 107</span></span><span class="lg-n">50 days</span></div>
-          <div class="leg"><span class="lg-dot" style="background:#2a8a50"></span><b>Dubai</b><span class="lg-dt">From Sat Sep 25<span class="lg-sub">Reaches the 90 day requirement on Dec 23</span></span><span class="lg-n">98 days</span></div>
-        </div>
-      </div>
-
-      <div class="pl-box">
-        <div class="pl-ttl">🐾 The difference between the two</div>
-        <div class="pl-note">
-          The first half is the same either way. London, Asia and the first New York block do not change.
-          <b>Monaco</b> requires its day count to be higher than every other country, so Toronto gives up two weeks and Monaco starts earlier, on Sep 11, with 112 days.
-          <b>Dubai</b> only requires 90 days, so the two weeks go to Toronto instead. Dubai starts Sep 25 with 98 days and still clears the requirement on Dec 23, with 8 days to spare.
-          <br><b>In short:</b> Monaco maximizes the anchor count, Dubai buys two additional weeks in Toronto.
+          <div id="it-dubai"></div>
         </div>
       </div>
     </div>
@@ -507,6 +493,11 @@
   var us = { y26: 176, y25: 12 };
   var drag = false;
 
+  // shared copy: TaxTracker2027 tab in the document tracker sheet, through an Apps Script web app
+  var API = '';
+  var shared = {};
+  var pend = {}, pendUs = false, pushT = null, busy = 0, edits = 0, lastUpd = -1;
+
   function key(y, m, d){ return y + '-' + m + '-' + d; }
   function dim(y, m){ return new Date(y, m + 1, 0).getDate(); }
   function fdow(y, m){ return (new Date(y, m, 1).getDay() + 6) % 7; }
@@ -524,7 +515,24 @@
     o[key(at[0], at[1], at[2])] = { t: 'flight', f: f, to: to };
   }
 
+  // current plan. Monaco was redone on Dec 16 2026, Dubai is still the first draft
   function plan(s){
+    if(s !== 'monaco') return firstPlan(s);
+    var o = {};
+    span(o, [2026,11,12], [2027,2,19], 'london');
+    hop(o, [2027,2,20], 'london', 'asia');
+    span(o, [2027,2,21], [2027,3,23], 'asia');
+    hop(o, [2027,3,24], 'asia', 'toronto');
+    span(o, [2027,3,25], [2027,5,25], 'toronto');
+    hop(o, [2027,5,26], 'toronto', 'nyc');
+    span(o, [2027,5,27], [2027,8,24], 'nyc');
+    hop(o, [2027,8,25], 'nyc', 'monaco');
+    span(o, [2027,8,26], [2027,11,31], 'monaco');
+    return o;
+  }
+
+  // the Nov 7 draft, kept so an untouched copy can be told apart from real changes
+  function firstPlan(s){
     var o = {};
     span(o, [2026,11,12], [2027,2,5], 'london');
     hop(o, [2027,2,6], 'london', 'asia');
@@ -561,12 +569,20 @@
     setScen(scen);
     document.onmouseup = function(){ drag = false; };
     document.getElementById('rstBtn').onclick = function(){
-      if(!confirm('Reset the ' + NM[scen] + ' calendar back to the plan?')) return;
+      var also = API ? ' This changes the shared calendar too.' : '';
+      if(!confirm('Reset the ' + NM[scen] + ' calendar back to the plan?' + also)) return;
       data = plan(scen);
       save();
       draw();
       calc();
     };
+    setSync(API ? 'load' : 'ok');
+    if(API){
+      pull();
+      setInterval(function(){ if(!document.hidden) pull(); }, 15000);
+      window.addEventListener('focus', pull);
+      document.addEventListener('visibilitychange', function(){ if(!document.hidden) pull(); });
+    }
   }
 
   function fillPickers(){
@@ -615,7 +631,14 @@
       us = { y26: +a.value || 0, y25: +b.value || 0 };
       try { localStorage.setItem('jm-tax-27-us', JSON.stringify(us)); } catch(e){}
       calc();
+      if(API){ pendUs = true; edits++; queue(); }
     };
+  }
+
+  function setUs(){
+    document.getElementById('u26').value = us.y26;
+    document.getElementById('u25').value = us.y25;
+    try { localStorage.setItem('jm-tax-27-us', JSON.stringify(us)); } catch(e){}
   }
 
   function setScen(s){
@@ -868,13 +891,212 @@
     var ok = document.getElementById('wOk');
     if(any) ok.classList.remove('vis');
     else ok.classList.add('vis');
+
+    drawPlan();
   }
 
+  // ---- itinerary boxes above the calendar, built from the days ----
+  var DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  function fmt(t){ return DAY[t.getDay()] + ' ' + MO[t.getMonth()].slice(0, 3) + ' ' + t.getDate(); }
+
+  // a flight day ends one stay and starts the next, so it counts in both
+  function stays(d){
+    var out = [], cur = null;
+    var end = new Date(2027, 11, 31);
+    for(var t = new Date(2026, 11, 1); t <= end; t.setDate(t.getDate() + 1)){
+      var e = d[key(t.getFullYear(), t.getMonth(), t.getDate())];
+      if(!e){ cur = null; continue; }
+      var a = e.t === 'flight' ? e.f : e.t;
+      var b = e.t === 'flight' ? e.to : e.t;
+      if(cur && cur.l === a){ cur.b = new Date(t); cur.n++; }
+      else { cur = { l: a, a: new Date(t), b: new Date(t), n: 1 }; out.push(cur); }
+      if(b !== a){ cur = { l: b, a: new Date(t), b: new Date(t), n: 1 }; out.push(cur); }
+    }
+    return out;
+  }
+
+  function drawPlan(){
+    var sc = ['monaco', 'dubai'];
+    for(var i = 0; i < sc.length; i++){
+      var box = document.getElementById('it-' + sc[i]);
+      box.innerHTML = '';
+      var list = stays(stored(sc[i]));
+      if(!list.length){ box.textContent = 'Nothing planned yet'; continue; }
+      for(var j = 0; j < list.length; j++){
+        var r = list[j];
+        var row = document.createElement('div');
+        row.className = 'leg';
+        var dot = document.createElement('span');
+        dot.className = 'lg-dot';
+        dot.style.background = COL[r.l];
+        var nm = document.createElement('b');
+        nm.textContent = NM[r.l];
+        var dt = document.createElement('span');
+        dt.className = 'lg-dt';
+        dt.textContent = fmt(r.a) + ' to ' + fmt(r.b);
+        for(var k in BADGE){
+          var p = k.split('-');
+          var bd = new Date(+p[0], +p[1], +p[2]);
+          if(bd >= r.a && bd <= r.b){
+            var sub = document.createElement('span');
+            sub.className = 'lg-sub';
+            sub.textContent = '💍 ' + BADGE[k] + ', ' + fmt(bd);
+            dt.appendChild(sub);
+          }
+        }
+        var n = document.createElement('span');
+        n.className = 'lg-n';
+        n.textContent = r.n + (r.n === 1 ? ' day' : ' days');
+        row.appendChild(dot);
+        row.appendChild(nm);
+        row.appendChild(dt);
+        row.appendChild(n);
+        box.appendChild(row);
+      }
+    }
+  }
+
+  // ---- saving ----
   function save(){
     try { localStorage.setItem('jm-tax-27-' + scen, JSON.stringify({ v: PLAN_V, d: data })); } catch(e){}
+    edits++;
+    if(API){ shared[scen] = data; pend[scen] = true; queue(); }
+  }
+
+  // this device's own copy, or null
+  function local(s){
+    try {
+      var x = JSON.parse(localStorage.getItem('jm-tax-27-' + s));
+      if(x && x.v === PLAN_V && x.d) return x.d;
+    } catch(e){}
+    return null;
+  }
+
+  function stored(s){
+    if(s === scen) return data;
+    return shared[s] || local(s) || plan(s);
+  }
+
+  function keep(s, d){
+    shared[s] = d;
+    try { localStorage.setItem('jm-tax-27-' + s, JSON.stringify({ v: PLAN_V, d: d })); } catch(e){}
+  }
+
+  function same(a, b){
+    var ka = Object.keys(a);
+    if(ka.length !== Object.keys(b).length) return false;
+    for(var i = 0; i < ka.length; i++){
+      var x = a[ka[i]], y = b[ka[i]];
+      if(!y || x.t !== y.t || x.f !== y.f || x.to !== y.to) return false;
+    }
+    return true;
+  }
+
+  function req(m, body, cb){
+    try {
+      var x = new XMLHttpRequest();
+      x.open(m, m === 'GET' ? API + '?t=' + Date.now() : API, true);
+      x.timeout = 20000;
+      if(body) x.setRequestHeader('Content-Type', 'text/plain');
+      x.onload = function(){
+        var r = null;
+        try { r = JSON.parse(x.responseText); } catch(e){}
+        cb(x.status === 200 ? r : null);
+      };
+      x.onerror = x.ontimeout = function(){ cb(null); };
+      x.send(body ? JSON.stringify(body) : null);
+    } catch(e){ cb(null); }
+  }
+
+  function queue(){
+    setSync('busy');
+    clearTimeout(pushT);
+    pushT = setTimeout(push, 1200);
+  }
+
+  function push(){
+    pushT = null;
+    var body = { plans: {} }, any = false;
+    for(var s in pend){ body.plans[s] = stored(s); any = true; }
+    if(pendUs){ body.us = us; any = true; }
+    pend = {};
+    pendUs = false;
+    if(!any){ setSync('ok'); return; }
+    busy++;
+    req('POST', body, function(r){
+      busy--;
+      if(r && r.ok){
+        if(lastUpd !== -1) lastUpd = r.updated;
+        setSync(busy || pushT ? 'busy' : 'ok');
+        return;
+      }
+      // keep it and try again shortly
+      for(var s in body.plans) pend[s] = true;
+      if(body.us) pendUs = true;
+      setSync('err');
+      clearTimeout(pushT);
+      pushT = setTimeout(push, 15000);
+    });
+  }
+
+  // pick up changes made on the other person's screen
+  function pull(){
+    if(!API || busy || pushT || drag) return;
+    var at = edits;
+    req('GET', null, function(r){
+      if(edits !== at || busy || pushT || drag) return;
+      if(!r || !r.ok){ setSync('err'); return; }
+      if(r.updated === lastUpd){ setSync('ok'); return; }
+      // first look, and nobody has changed the shared copy from a page yet:
+      // if this device has its own edits, they become the shared version
+      var first = lastUpd === -1 && !r.updated;
+      lastUpd = r.updated;
+      var sc = ['monaco', 'dubai'];
+      for(var i = 0; i < sc.length; i++){
+        var s = sc[i], mine = local(s), theirs = r[s] || {};
+        if(first && mine && !same(mine, firstPlan(s)) && !same(mine, theirs)){
+          keep(s, mine);
+          pend[s] = true;
+        } else if(Object.keys(theirs).length){
+          keep(s, theirs);
+        } else {
+          keep(s, stored(s));
+          pend[s] = true;
+        }
+      }
+      var mu = null;
+      try { mu = JSON.parse(localStorage.getItem('jm-tax-27-us')); } catch(e){}
+      if(first && mu && r.us && (mu.y26 !== r.us.y26 || mu.y25 !== r.us.y25)) pendUs = true;
+      else if(r.us && (r.us.y26 || r.us.y25)){ us = r.us; setUs(); }
+      load();
+      draw();
+      calc();
+      if(pendUs || Object.keys(pend).length) push();
+      else setSync('ok');
+    });
+  }
+
+  function when(ms){
+    var t = new Date(ms);
+    var h = t.getHours(), ap = h < 12 ? 'am' : 'pm';
+    return MO[t.getMonth()].slice(0, 3) + ' ' + t.getDate() + ', ' + (h % 12 || 12) + ':' + ('0' + t.getMinutes()).slice(-2) + ' ' + ap;
+  }
+
+  function setSync(st){
+    var el = document.getElementById('sync');
+    var txt;
+    if(!API) txt = 'Saved on this device only';
+    else if(st === 'load') txt = 'Loading the shared plan...';
+    else if(st === 'busy') txt = 'Saving...';
+    else if(st === 'err') txt = 'Offline, saved on this device for now';
+    else txt = 'Shared calendar' + (lastUpd > 0 ? ' · last change ' + when(lastUpd) : '');
+    el.className = 'sync' + (API ? ' ' + st : '');
+    el.innerHTML = '<i></i>';
+    el.appendChild(document.createTextNode(txt));
   }
 
   function load(){
+    if(shared[scen]){ data = shared[scen]; return; }
     try {
       var s = JSON.parse(localStorage.getItem('jm-tax-27-' + scen));
       if(s && s.v === PLAN_V && s.d){
